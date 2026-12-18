@@ -10,6 +10,8 @@
     "at": { "type": "string", "format": "date-time" },
     "actor": { "$ref": "urn:open-review-format:0.1#/$defs/author" }
   },
+  "patternProperties": { "^x_": {} },
+  "unevaluatedProperties": false,
   "allOf": [
     { "if": { "properties": { "type": { "const": "diff" } } },
       "then": { "required": ["diff"], "properties": {
@@ -92,6 +94,12 @@
         "suggestion": { "type": "string" },
         "applied_in": { "type": ["string", "null"] }
       },
+      "dependentRequired": {
+        "line": ["path", "side"],
+        "start_line": ["line", "start_side"],
+        "side": ["line"],
+        "start_side": ["start_line"]
+      },
       "patternProperties": { "^x_": {} },
       "additionalProperties": false
     },
@@ -106,6 +114,13 @@
         "start_line": { "type": "integer", "minimum": 1 },
         "selected_text": { "type": "string" }
       },
+      "dependentRequired": {
+        "line": ["path", "side"],
+        "start_line": ["line", "start_side"],
+        "side": ["line"],
+        "start_side": ["start_line"]
+      },
+      "patternProperties": { "^x_": {} },
       "additionalProperties": false
     }
   }

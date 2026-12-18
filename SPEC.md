@@ -42,12 +42,12 @@ A review whose `head` differs from `diff.head` is **stale**. Merge rules (who mu
 | `id`, `author`, `body` | ✓ | | `body` may be `""` for tag-only annotations |
 | `reply_to` | | | Parent comment id; `null`/absent = thread root |
 | `review_id` | | ✓ | Review that produced this thread |
-| `timestamp` | | | ISO 8601 |
+| `timestamp` | | | ISO 8601, see [Events](#events) |
 | `kind` | | | Label, see [Kinds](#kinds) |
 | `blocking` | | ✓ | `true` = must be addressed before merge; `false` = optional. Absent = not stated |
 | `to` | | | Who should answer, e.g. `coding-agent` |
 | `tags` | | | See [Tags](#tags-with-optional-score) |
-| `path` | | ✓ | Repo-relative. No path = comment on the whole diff |
+| `path` | | ✓ | Repo-relative. No path = comment on the whole diff. For a renamed file: the new path, on both sides; for a deleted file: the old path |
 | `side`, `line` | | ✓ | `LEFT` (old) / `RIGHT` (new), 1-based. No line = file comment |
 | `start_side`, `start_line` | | ✓ | Multi-line ranges |
 | `selected_text` | | ✓ | Exact text at the anchor; used to re-anchor after edits |
@@ -126,16 +126,16 @@ Snapshots, added by whoever first uses a tag. Its own skill stays the source; no
 
 ## Events
 
-An event is `{ "eid", "type", "at", "actor", …payload }`. `eid` is unique per review (`<actor>-<random>` works), `at` is ISO 8601, `actor` is an [author](#author).
+An event is `{ "eid", "type", "at", "actor", …payload }`. `eid` is unique per review (`<actor>-<random>` works), `at` is ISO 8601 in its RFC 3339 form (date, time and offset: `2026-12-18T10:05:40+01:00`), `actor` is an [author](#author). The view keeps time strings exactly as written.
 
 | `type` | Payload | Effect in the view |
 |---|---|---|
 | `diff` | `diff` | Sets `diff`; a later one replaces it (new `head` after a push) |
-| `define_tag` | `tag` (a definition) | Adds it, `defined_by` defaulting to the actor's name; first definition of an id wins |
+| `define_tag` | `tag` (a definition) | Adds it, `defined_by` defaulting to the actor's name; first definition of an id wins, later ones are ignored |
 | `review` | `review` (no author/time) | Adds a review; `author` = actor, `submitted_at` = at |
 | `comment` | `comment` (no author/time) | Adds a comment; `author` = actor, `timestamp` = at |
 | `tag` | `target`, `tag` | Adds a tag to `diff`, `review:<id>` or `comment:<id>`; same `id` + `by` again replaces it |
-| `status` | `comment`, `status`, `status_reason?` | Sets status (and reason) on a thread root |
+| `status` | `comment`, `status`, `status_reason?` | Sets status and reason on a thread root; without `status_reason`, an earlier reason is removed |
 | `anchor` | `comment`, `anchor` | Replaces all location fields of a thread root (re-anchoring) |
 | `applied` | `comment`, `applied_in` | Records the commit where a change was made |
 
@@ -146,10 +146,10 @@ An event is `{ "eid", "type", "at", "actor", …payload }`. `eid` is unique per 
 
 To build the view, an implementation MUST:
 
-1. Collect events from all sources, drop exact duplicates by `eid`, and reject an `eid` reused for a different event.
-2. Order events by `at`; ties keep source order.
+1. Collect events from all sources, drop exact duplicates by `eid`, and reject an `eid` reused for a different event. Two events are the same when they are equal as JSON values; key order and whitespace don't count.
+2. Order events by `at`, as a point in time (not as text: offsets may differ); ties keep source order.
 3. Apply them in that order as in the table above. An event whose target is not in the view yet is **deferred** and applied right after its target: a `tag`, `status`, `anchor` or `applied` on a comment or review that doesn't exist yet, or a `comment` whose `reply_to` or `review_id` doesn't exist yet. Deferred events keep their relative order.
-4. Validate the result as a [view](#validation). An event still deferred when folding ends is an error: its target never appeared.
+4. Validate the result as a [view](#validation). An event still deferred when folding ends is an error: its target never appeared. A source with no `diff` event has no view yet.
 
 Deferring is needed because `at` comes from the writer's clock, and clocks on different machines differ: a reply or status change from a machine whose clock runs behind can carry an earlier `at` than the comment it is about.
 
@@ -171,20 +171,20 @@ Errors:
 - Duplicate review id, or duplicate comment id.
 - `reply_to` or `review_id` points to nothing; `reply_to` forms a cycle.
 - A "root only" field on a reply.
-- `start_line` greater than `line`; a `suggestion` in a thread whose root has no `line`.
+- `start_line` greater than `line` when both are on the same side; a `suggestion` in a thread whose root has no `line`.
 - A tag id defined twice; bands with `min` ≥ `max`, unsorted, or overlapping.
 - The same tag id applied twice by the same `by` on one item.
 
 Warnings:
-- Stale review; `wontfix` without `status_reason`; a gap between bands.
+- Stale review; `wontfix` without `status_reason`; a gap between two consecutive bands.
 - A tag without definition; a tag that is neither namespaced nor core.
 
-Against a unified diff, for every root that has a `path` and isn't `orphaned`: the path MUST be in the diff, and `side` + `line` (and `start_side` + `start_line`) MUST be a line in one of its hunks. Context lines count on both sides.
+Against a unified diff, for every root that has a `path` and isn't `orphaned`: the path MUST be in the diff, and `side` + `line` (and `start_side` + `start_line`) MUST be a line in one of its hunks. Context lines count on both sides. An empty line inside a hunk is an empty context line (tools strip the single space).
 
 ### Events
 
 - Every event MUST match the event schema.
-- A writer MUST refuse an event that would make the folded view invalid: a duplicate comment or review id, a different redefinition of a tag, a target or comment that doesn't exist, or `status` / `anchor` on a reply.
+- A writer MUST refuse an event that would make the folded view invalid: a duplicate comment or review id, a different redefinition of a tag, a target or comment that doesn't exist, or `status` / `anchor` on a reply. A writer doesn't defer: deferring is for folding sources whose clocks differ, and what a writer appends must already have its target in the log.
 - A source with no `diff` event yet is incomplete, not invalid.
 
 ## GitHub mapping
