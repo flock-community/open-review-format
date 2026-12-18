@@ -15,7 +15,7 @@ Both hold **results only** and are **self-contained**: nothing in them needs a s
 |---|---|---|
 | `format` | ✓ | Always `"open-review-format"` |
 | `version` | ✓ | `"0.1"` |
-| `diff` | ✓ | `{ repo?, base, head }`. `head` is a commit SHA, or `"WORKTREE"` for uncommitted changes |
+| `diff` | ✓ | `{ repo?, base, head, ticket?, run? }`. `head` is a commit SHA, or `"WORKTREE"` for uncommitted changes. `ticket` is the tracker key of the work (e.g. `PRICE-123`) and `run` the id of the run that produced the change; both are for tracing a review back to its origin |
 | `definitions` | | Lookup table for tags |
 | `reviews` | | One reviewer's pass over one `head`, with a verdict |
 | `comments` | ✓ | Flat list; threads via `reply_to` |
@@ -23,7 +23,7 @@ Both hold **results only** and are **self-contained**: nothing in them needs a s
 
 ## Author
 
-`{ name, type: "human" | "agent", role?, model? }`. `role` is free text; suggested `coder`, `reviewer`, `scorer`.
+`{ name, type: "human" | "agent", role?, model?, version? }`. `role` is free text; suggested `coder`, `reviewer`, `scorer`. `version` is the agent's own version (its instructions and configuration, not the model), the same one tags write as `by: name@version`. It lets results of two versions of an agent be compared.
 
 ## Reviews
 
@@ -57,6 +57,8 @@ A review whose `head` differs from `diff.head` is **stale**. Merge rules (who mu
 | `applied_in` | | | Commit where the change was actually made |
 
 Replies inherit location and status from their root.
+
+**Who may close a thread** is consumer policy, not format. A consumer SHOULD let only the thread's author or a human set `resolved` or `wontfix` on a `blocking` thread, so whoever made a change cannot close the findings against it.
 
 **Re-anchoring:** after edits, find `selected_text` first (nearest match to the old line), then fall back to the line. If neither works, the thread becomes `orphaned`. Comments are never deleted.
 
@@ -146,7 +148,10 @@ To build the view, an implementation MUST:
 
 1. Collect events from all sources, drop exact duplicates by `eid`, and reject an `eid` reused for a different event.
 2. Order events by `at`; ties keep source order.
-3. Apply them in that order as in the table above, then validate the result as a [view](#validation).
+3. Apply them in that order as in the table above. An event whose target is not in the view yet is **deferred** and applied right after its target: a `tag`, `status`, `anchor` or `applied` on a comment or review that doesn't exist yet, or a `comment` whose `reply_to` or `review_id` doesn't exist yet. Deferred events keep their relative order.
+4. Validate the result as a [view](#validation). An event still deferred when folding ends is an error: its target never appeared.
+
+Deferring is needed because `at` comes from the writer's clock, and clocks on different machines differ: a reply or status change from a machine whose clock runs behind can carry an earlier `at` than the comment it is about.
 
 ### Transport
 

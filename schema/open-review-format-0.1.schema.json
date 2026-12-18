@@ -79,6 +79,14 @@
         "head": {
           "type": "string",
           "minLength": 1
+        },
+        "ticket": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "patternProperties": {
@@ -108,6 +116,10 @@
         },
         "model": {
           "type": "string"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "patternProperties": {

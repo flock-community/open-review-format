@@ -12,7 +12,7 @@ An open specification for reviewing code together with AI agents: coding agents,
 | `SPEC.md` | The specification |
 | `schema/open-review-format-0.1.schema.json` | JSON Schema of the view |
 | `schema/open-review-format-events-0.1.schema.json` | JSON Schema of one event |
-| `examples/` | `full` and `minimal`, each as events (`.jsonl`) and the view they fold into (`.json`), plus the `full.diff` they refer to |
+| `examples/` | `minimal`, `full` and `rework`, each as events (`.jsonl`) and the view they fold into (`.json`), plus the diff they refer to. `rework` continues `full` after a new push: re-anchoring, applied changes, resolved and `wontfix` threads, and events from a machine whose clock runs behind |
 
 This repository contains the specification only. Tooling (folding, validation, appending, GitHub export) is meant to live in a separate implementation, such as an MCP service.
 
