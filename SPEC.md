@@ -1,0 +1,198 @@
+# Open Review Format for Git 0.1
+
+A format for reviewing a diff together: humans, coding agents and review agents leave comments, threads, verdicts, tags and scores on it.
+
+It has two shapes:
+
+- **Events — the log.** Source of truth. Participants only *add* events. See [Events](#events).
+- **The view.** Current state, derived by folding the events. Participants *read* it; only the folding implementation produces it.
+
+Both hold **results only** and are **self-contained**: nothing in them needs a skill, prompt or file outside them to be understood. Machine-readable definitions: `schema/open-review-format-0.1.schema.json` (view) and `schema/open-review-format-events-0.1.schema.json` (one event). The key words MUST, SHOULD and MAY are used as in RFC 2119.
+
+## Top level (view)
+
+| Field | Req | Meaning |
+|---|---|---|
+| `format` | ✓ | Always `"open-review-format"` |
+| `version` | ✓ | `"0.1"` |
+| `diff` | ✓ | `{ repo?, base, head }`. `head` is a commit SHA, or `"WORKTREE"` for uncommitted changes |
+| `definitions` | | Lookup table for tags |
+| `reviews` | | One reviewer's pass over one `head`, with a verdict |
+| `comments` | ✓ | Flat list; threads via `reply_to` |
+| `tags` | | Tags about the whole diff |
+
+## Author
+
+`{ name, type: "human" | "agent", role?, model? }`. `role` is free text; suggested `coder`, `reviewer`, `scorer`.
+
+## Reviews
+
+| Field | Req | Meaning |
+|---|---|---|
+| `id`, `author`, `head` | ✓ | `head` = the diff version this review looked at |
+| `verdict` | ✓ | `APPROVE` · `REJECT` · `COMMENT` |
+| `body`, `submitted_at`, `tags` | | |
+
+A review whose `head` differs from `diff.head` is **stale**. Merge rules (who must approve) are consumer policy, not format.
+
+## Comments
+
+| Field | Req | Root only | Meaning |
+|---|---|---|---|
+| `id`, `author`, `body` | ✓ | | `body` may be `""` for tag-only annotations |
+| `reply_to` | | | Parent comment id; `null`/absent = thread root |
+| `review_id` | | ✓ | Review that produced this thread |
+| `timestamp` | | | ISO 8601 |
+| `kind` | | | Label, see [Kinds](#kinds) |
+| `blocking` | | ✓ | `true` = must be addressed before merge; `false` = optional. Absent = not stated |
+| `to` | | | Who should answer, e.g. `coding-agent` |
+| `tags` | | | See [Tags](#tags-with-optional-score) |
+| `path` | | ✓ | Repo-relative. No path = comment on the whole diff |
+| `side`, `line` | | ✓ | `LEFT` (old) / `RIGHT` (new), 1-based. No line = file comment |
+| `start_side`, `start_line` | | ✓ | Multi-line ranges |
+| `selected_text` | | ✓ | Exact text at the anchor; used to re-anchor after edits |
+| `status` | | ✓ | `open` (default) · `resolved` · `wontfix` · `orphaned` |
+| `status_reason` | | ✓ | Why, especially for `wontfix` |
+| `suggestion` | | | Replacement for exactly the root's lines (GitHub suggestion block) |
+| `applied_in` | | | Commit where the change was actually made |
+
+Replies inherit location and status from their root.
+
+**Re-anchoring:** after edits, find `selected_text` first (nearest match to the old line), then fall back to the line. If neither works, the thread becomes `orphaned`. Comments are never deleted.
+
+## Kinds
+
+`kind` uses the [Conventional Comments](https://conventionalcomments.org) labels, plus one of our own:
+
+| Kind | Use |
+|---|---|
+| `attention` | Agent → reviewer: look here (our addition; usually from the coding agent) |
+| `issue` | A problem in the code |
+| `suggestion` | A proposed improvement |
+| `todo` | Small, necessary change |
+| `nitpick` | Trivial, preference-based |
+| `question` | Needs an answer, not necessarily a change |
+| `thought` | An idea, no action required |
+| `chore` | Process task (e.g. update changelog) |
+| `note` | Information for the reader |
+| `praise` | Something done well |
+
+Conventional Comments' `(blocking)` / `(non-blocking)` decoration is the `blocking` field. Other kinds are allowed.
+
+## Tags (with optional score)
+
+A tag is a label. A tag with a `value` is a score. Same thing, one list.
+
+```json
+"tags": [
+  { "id": "assumption", "by": "coding-agent@0.3" },
+  { "id": "security/input-validation", "by": "security-review@1.2", "value": 0.55,
+    "reason": "Endpoint requires login", "factors": { "exploitability": 0.4, "impact": 0.7 } },
+  { "id": "noise", "by": "sjors", "value": 0.1 }
+]
+```
+
+- `by` is who applied it: `name@version` for agents, a name for humans. Humans tag and score too.
+- `value` is always **0–1; higher = more of what the tag is named** (`risk`, `noise`, not `quality`). `factors` (also 0–1) show how a value came about and need a `value`.
+- Several actors may apply the same tag to the same item; one actor applies a tag once.
+- Core tags without namespace: `assumption`, `untested`, `attention`, `risk`, `confidence`, `noise`. Agents namespace their own (`security/…`, `perf/…`).
+- Values are **raw**. Calibration, weighting and combining happen in the consumer, per `by`.
+
+## Definitions
+
+Snapshots, added by whoever first uses a tag. Its own skill stays the source; nothing here points outside the review.
+
+```json
+"definitions": { "tags": [
+  { "id": "security/input-validation", "description": "Untrusted input is used without checking it",
+    "defined_by": "security-review@1.2",
+    "bands": [ { "min": 0.0, "max": 0.3, "meaning": "No reachable untrusted input" },
+               { "min": 0.3, "max": 0.7, "meaning": "Reachable after login" },
+               { "min": 0.7, "max": 1.0, "meaning": "Exploitable without login" } ] }
+] }
+```
+
+- One definition per tag id: same id, same meaning, same scale in a review. Later writers reuse it, never redefine it.
+- `bands` (optional) explain values: sorted, non-overlapping, `min` inclusive, `max` exclusive (last band includes 1.0). A reader finds the band from `value`.
+- A tag without definition is allowed; readers just show the id.
+
+## Openness
+
+- Fields starting with `x_` are tool-specific. Readers ignore them and keep them when writing back.
+- Any other unknown field is an error (catches typos).
+- Unknown `kind` and tag ids are allowed: show them, keep them, don't act on them.
+
+## Events
+
+An event is `{ "eid", "type", "at", "actor", …payload }`. `eid` is unique per review (`<actor>-<random>` works), `at` is ISO 8601, `actor` is an [author](#author).
+
+| `type` | Payload | Effect in the view |
+|---|---|---|
+| `diff` | `diff` | Sets `diff`; a later one replaces it (new `head` after a push) |
+| `define_tag` | `tag` (a definition) | Adds it, `defined_by` defaulting to the actor's name; first definition of an id wins |
+| `review` | `review` (no author/time) | Adds a review; `author` = actor, `submitted_at` = at |
+| `comment` | `comment` (no author/time) | Adds a comment; `author` = actor, `timestamp` = at |
+| `tag` | `target`, `tag` | Adds a tag to `diff`, `review:<id>` or `comment:<id>`; same `id` + `by` again replaces it |
+| `status` | `comment`, `status`, `status_reason?` | Sets status (and reason) on a thread root |
+| `anchor` | `comment`, `anchor` | Replaces all location fields of a thread root (re-anchoring) |
+| `applied` | `comment`, `applied_in` | Records the commit where a change was made |
+
+- **Comments are immutable.** Corrections are replies; state changes are `status`, `anchor`, `applied`, `tag`.
+- **Append only.** Events are never edited or removed.
+
+### Folding
+
+To build the view, an implementation MUST:
+
+1. Collect events from all sources, drop exact duplicates by `eid`, and reject an `eid` reused for a different event.
+2. Order events by `at`; ties keep source order.
+3. Apply them in that order as in the table above, then validate the result as a [view](#validation).
+
+### Transport
+
+The format doesn't prescribe one. Two expected options:
+
+- **A file:** one event per line, `*.review.jsonl`, with the view as `*.review.json`. Writers append whole lines and MUST NOT interleave (e.g. use a lock).
+- **A message bus:** each event is one message, one stream or topic per review. `eid` makes redelivery harmless.
+
+Merging sources (fragments from parallel agents, copies from several machines) is just folding them together.
+
+## Validation
+
+### View
+
+Errors:
+- Does not match the view schema (including unknown non-`x_` fields).
+- Duplicate review id, or duplicate comment id.
+- `reply_to` or `review_id` points to nothing; `reply_to` forms a cycle.
+- A "root only" field on a reply.
+- `start_line` greater than `line`; a `suggestion` in a thread whose root has no `line`.
+- A tag id defined twice; bands with `min` ≥ `max`, unsorted, or overlapping.
+- The same tag id applied twice by the same `by` on one item.
+
+Warnings:
+- Stale review; `wontfix` without `status_reason`; a gap between bands.
+- A tag without definition; a tag that is neither namespaced nor core.
+
+Against a unified diff, for every root that has a `path` and isn't `orphaned`: the path MUST be in the diff, and `side` + `line` (and `start_side` + `start_line`) MUST be a line in one of its hunks. Context lines count on both sides.
+
+### Events
+
+- Every event MUST match the event schema.
+- A writer MUST refuse an event that would make the folded view invalid: a duplicate comment or review id, a different redefinition of a tag, a target or comment that doesn't exist, or `status` / `anchor` on a reply.
+- A source with no `diff` event yet is incomplete, not invalid.
+
+## GitHub mapping
+
+| This format | GitHub |
+|---|---|
+| Review, verdict | PR review; `APPROVE` → `APPROVE`, `REJECT` → `REQUEST_CHANGES`, `COMMENT` → `COMMENT`; `head` → `commit_id` (omitted for `WORKTREE`) |
+| Root comment with `line` and a `review_id` | Inline review comment (`path`, `line`, `side`, `start_line`, `start_side`) |
+| Root comment without `line` | A line in the review body |
+| Reply | Reply to the inline comment (`in_reply_to`), posted after the review exists |
+| `kind`, `blocking` | Conventional Comments prefix: `**issue (blocking):** …` |
+| `suggestion` | A ```` ```suggestion ```` block |
+| Tags | A small line `<sub>tag 0.55 · tag</sub>` |
+| Everything GitHub lacks (`id`, `kind`, `blocking`, `to`, `tags`, `status`, `status_reason`, `applied_in`, author) | A hidden `<!-- open-review-format: {…} -->` block at the end of the body |
+
+Threads that belong to no review (e.g. a coding agent's attention notes) stay local unless put in a review.
