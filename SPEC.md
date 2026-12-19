@@ -136,7 +136,7 @@ An event is `{ "eid", "type", "at", "actor", …payload }`. `eid` is unique per 
 | `comment` | `comment` (no author/time) | Adds a comment; `author` = actor, `timestamp` = at |
 | `tag` | `target`, `tag` | Adds a tag to `diff`, `review:<id>` or `comment:<id>`; same `id` + `by` again replaces it |
 | `status` | `comment`, `status`, `status_reason?` | Sets status and reason on a thread root; without `status_reason`, an earlier reason is removed |
-| `anchor` | `comment`, `anchor` | Replaces all location fields of a thread root (re-anchoring) |
+| `anchor` | `comment`, `anchor` | Replaces all location fields of a thread root (`path`, `side`, `line`, `start_side`, `start_line`, `selected_text`): re-anchoring |
 | `applied` | `comment`, `applied_in` | Records the commit where a change was made |
 
 - **Comments are immutable.** Corrections are replies; state changes are `status`, `anchor`, `applied`, `tag`.
@@ -146,10 +146,10 @@ An event is `{ "eid", "type", "at", "actor", …payload }`. `eid` is unique per 
 
 To build the view, an implementation MUST:
 
-1. Collect events from all sources, drop exact duplicates by `eid`, and reject an `eid` reused for a different event. Two events are the same when they are equal as JSON values; key order and whitespace don't count.
+1. Collect events from all sources, drop exact duplicates by `eid`, and reject an `eid` reused for a different event (`eid-reused`). Two events are the same when they are equal as JSON values; key order and whitespace don't count.
 2. Order events by `at`, as a point in time (not as text: offsets may differ); ties keep source order.
-3. Apply them in that order as in the table above. An event whose target is not in the view yet is **deferred** and applied right after its target: a `tag`, `status`, `anchor` or `applied` on a comment or review that doesn't exist yet, or a `comment` whose `reply_to` or `review_id` doesn't exist yet. Deferred events keep their relative order.
-4. Validate the result as a [view](#validation). An event still deferred when folding ends is an error: its target never appeared. A source with no `diff` event has no view yet.
+3. Apply them in that order as in the table above. An event whose target is not in the view yet is **deferred** and applied right after its target: a `tag`, `status`, `anchor` or `applied` on a comment or review that doesn't exist yet, or a `comment` whose `reply_to` or `review_id` doesn't exist yet. Deferred events keep their relative order. A `status` or `anchor` on a reply is an error (`status-on-reply`, `anchor-on-reply`). `x_` fields inside a payload go into the view with it; `x_` fields on the event itself stay in the log.
+4. Validate the result as a [view](#validation). An event still deferred when folding ends is an error (`target-never-appeared`): its target never appeared. A source with no `diff` event has no view yet.
 
 Deferring is needed because `at` comes from the writer's clock, and clocks on different machines differ: a reply or status change from a machine whose clock runs behind can carry an earlier `at` than the comment it is about.
 
@@ -164,27 +164,46 @@ Merging sources (fragments from parallel agents, copies from several machines) i
 
 ## Validation
 
+Every error and warning has a stable code, written next to its rule. An implementation reports these codes, so the cases in `examples/invalid/` and `examples/valid/` can be run against any implementation. An error makes a view or a log invalid; a warning doesn't. What this version leaves open is in `OPEN-POINTS.md`.
+
 ### View
 
 Errors:
-- Does not match the view schema (including unknown non-`x_` fields).
-- Duplicate review id, or duplicate comment id.
-- `reply_to` or `review_id` points to nothing; `reply_to` forms a cycle.
-- A "root only" field on a reply.
-- `start_line` greater than `line` when both are on the same side; a `suggestion` in a thread whose root has no `line`.
-- A tag id defined twice; bands with `min` ≥ `max`, unsorted, or overlapping.
-- The same tag id applied twice by the same `by` on one item.
+
+| Code | Rule |
+|---|---|
+| `view-schema` | Does not match the view schema (including unknown non-`x_` fields) |
+| `duplicate-review-id` | Duplicate review id |
+| `duplicate-comment-id` | Duplicate comment id |
+| `reply-to-missing` | `reply_to` points to nothing |
+| `review-id-missing` | `review_id` points to nothing |
+| `reply-to-cycle` | `reply_to` forms a cycle |
+| `root-only-field-on-reply` | A "root only" field on a reply |
+| `start-line-after-line` | `start_line` greater than `line` when both are on the same side |
+| `suggestion-without-line` | A `suggestion` in a thread whose root has no `line` |
+| `tag-defined-twice` | A tag id defined twice |
+| `band-min-not-below-max` | A band with `min` ≥ `max` |
+| `bands-unsorted` | Bands that are unsorted |
+| `bands-overlap` | Bands that overlap |
+| `tag-applied-twice` | The same tag id applied twice by the same `by` on one item |
 
 Warnings:
-- Stale review; `wontfix` without `status_reason`; a gap between two consecutive bands.
-- A tag without definition; a tag that is neither namespaced nor core.
 
-Against a unified diff, for every root that has a `path` and isn't `orphaned`: the path MUST be in the diff, and `side` + `line` (and `start_side` + `start_line`) MUST be a line in one of its hunks. Context lines count on both sides. An empty line inside a hunk is an empty context line (tools strip the single space).
+| Code | Rule |
+|---|---|
+| `stale-review` | Stale review |
+| `wontfix-without-reason` | `wontfix` without `status_reason` |
+| `band-gap` | A gap between two consecutive bands |
+| `tag-undefined` | A tag without definition |
+| `tag-not-namespaced-or-core` | A tag that is neither namespaced nor core |
+
+Against a unified diff, for every root that has a `path` and isn't `orphaned`: the path MUST be in the diff (`path-not-in-diff`), and `side` + `line` (`line-not-in-hunk`) and `start_side` + `start_line` (`start-line-not-in-hunk`) MUST be a line in one of its hunks. All three are errors. Context lines count on both sides. An empty line inside a hunk is an empty context line (tools strip the single space).
 
 ### Events
 
-- Every event MUST match the event schema.
-- A writer MUST refuse an event that would make the folded view invalid: a duplicate comment or review id, a different redefinition of a tag, a target or comment that doesn't exist, or `status` / `anchor` on a reply. A writer doesn't defer: deferring is for folding sources whose clocks differ, and what a writer appends must already have its target in the log.
+- Every event MUST match the event schema (`event-schema`). In a file, a line that is not JSON is an error too (`invalid-json`).
+- Folding reports `eid-reused`, `status-on-reply`, `anchor-on-reply` and `target-never-appeared`, see [Folding](#folding).
+- A writer MUST refuse an event that would make the folded view invalid: a duplicate comment or review id (`duplicate-comment-id`, `duplicate-review-id`), a different redefinition of a tag (`tag-redefined`), a target or comment that doesn't exist (`target-missing`), or `status` / `anchor` on a reply (`status-on-reply`, `anchor-on-reply`). Any other view error an event would cause refuses with that error's code. A writer MUST also refuse an event that does not match the event schema (`event-schema`) or that reuses an `eid` for a different event (`eid-reused`). A writer doesn't defer: deferring is for folding sources whose clocks differ, and what a writer appends must already have its target in the log.
 - A source with no `diff` event yet is incomplete, not invalid.
 
 ## GitHub mapping
