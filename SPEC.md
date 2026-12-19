@@ -197,7 +197,7 @@ Against a unified diff, for every root that has a `path` and isn't `orphaned`: t
 | Reply | Reply to the inline comment (`in_reply_to`), posted after the review exists |
 | `kind`, `blocking` | Conventional Comments prefix: `**issue (blocking):** …` |
 | `suggestion` | A ```` ```suggestion ```` block |
-| Tags | A small line `<sub>tag 0.55 · tag</sub>` |
+| Tags | A small line `<sub>tag 0.55: reason · tag</sub>`; the reason only when the tag has one |
 | Everything GitHub lacks (`id`, `kind`, `blocking`, `to`, `tags`, `status`, `status_reason`, `applied_in`, author) | A hidden `<!-- open-review-format: {…} -->` block at the end of the body |
 
 Threads that belong to no review (e.g. a coding agent's attention notes) stay local unless put in a review.
@@ -206,8 +206,9 @@ The mapping goes one way: an exporter posts, it never reads GitHub back into a l
 
 - **Which reviews.** A review is posted only when its `head` is the diff's head. A stale review isn't posted: its lines may no longer exist.
 - **Threads without a review.** An exporter MAY post the open ones as one `COMMENT` review of its own, with the diff's tags in its body. They never join someone else's review.
-- **Where a comment goes.** Inline only when the pull request's diff has its line; otherwise a line in the review body, with its path and line. An `orphaned` thread is such a line too.
+- **Where a comment goes.** Inline only when the pull request's diff has its line, and for a range its start line in the same hunk: GitHub refuses a range across hunks. Otherwise a line in the review body, with its path and line. An `orphaned` thread is such a line too.
+- **Replies are flat on GitHub.** A reply to a reply is posted as a reply to the root's comment; the hidden block keeps its real `reply_to`.
 - **Closed threads** (`resolved`, `wontfix`) aren't posted; the body says how many there were. GitHub's own "resolved" isn't set.
 - **A refused verdict.** GitHub refuses `APPROVE` and `REQUEST_CHANGES` from the pull request's author. The exporter then posts `COMMENT` and writes the verdict as the first line of the body.
 - **Who wrote it.** One GitHub user posts for every author, so each review and comment body starts with its author: name, type, and model if any.
-- **Posting twice** MUST NOT duplicate. The hidden block of a review holds its `id` and `head`, that of a comment its `id`. An exporter reads what the pull request already has and posts only what is missing.
+- **Posting twice** MUST NOT duplicate. The hidden block of a review holds its `id` and `head`, that of a comment its `id`; the exporter's own review has no `id` and holds its `head` and the ids of its threads. An exporter reads what the pull request already has and posts only what is missing.
