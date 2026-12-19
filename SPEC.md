@@ -201,3 +201,13 @@ Against a unified diff, for every root that has a `path` and isn't `orphaned`: t
 | Everything GitHub lacks (`id`, `kind`, `blocking`, `to`, `tags`, `status`, `status_reason`, `applied_in`, author) | A hidden `<!-- open-review-format: {…} -->` block at the end of the body |
 
 Threads that belong to no review (e.g. a coding agent's attention notes) stay local unless put in a review.
+
+The mapping goes one way: an exporter posts, it never reads GitHub back into a log. What the table leaves open:
+
+- **Which reviews.** A review is posted only when its `head` is the diff's head. A stale review isn't posted: its lines may no longer exist.
+- **Threads without a review.** An exporter MAY post the open ones as one `COMMENT` review of its own, with the diff's tags in its body. They never join someone else's review.
+- **Where a comment goes.** Inline only when the pull request's diff has its line; otherwise a line in the review body, with its path and line. An `orphaned` thread is such a line too.
+- **Closed threads** (`resolved`, `wontfix`) aren't posted; the body says how many there were. GitHub's own "resolved" isn't set.
+- **A refused verdict.** GitHub refuses `APPROVE` and `REQUEST_CHANGES` from the pull request's author. The exporter then posts `COMMENT` and writes the verdict as the first line of the body.
+- **Who wrote it.** One GitHub user posts for every author, so each review and comment body starts with its author: name, type, and model if any.
+- **Posting twice** MUST NOT duplicate. The hidden block of a review holds its `id` and `head`, that of a comment its `id`. An exporter reads what the pull request already has and posts only what is missing.
