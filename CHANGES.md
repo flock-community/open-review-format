@@ -42,7 +42,7 @@ The earlier draft listed twenty points it did not decide, and a few more it did 
 - A line may be any line of the file. `line-not-in-hunk` and `start-line-not-in-hunk` are gone; `line-not-in-file` reports a line the diff shows the file does not have.
 - `selected_text` is part of the text of the anchored lines (`selected-text-mismatch`).
 - Closed and orphaned threads and annotations of an earlier head are not checked.
-- The rules for reading the diff and the method for re-anchoring are in the spec.
+- The rules for reading the diff and the method for re-anchoring are in the spec. A copied file without `---` and `+++` lines takes its path from its `copy to` line.
 
 **Writing**
 
