@@ -12,7 +12,7 @@ The earlier draft listed twenty points it did not decide, and a few more it did 
 - An actor's `name` and `version` have no white space and no `@`.
 - New event `untag`: removes a tag by `id` and `by`.
 - `selected_text` needs a `line`.
-- A JSON line that is not an object is `event-schema`; blank lines are skipped.
+- A JSON line that is not an object is `event-schema`; blank lines are skipped. Half of a surrogate pair, or a number with an exponent beyond 308, makes a line `invalid-json`.
 
 **Folding**
 
@@ -20,7 +20,7 @@ The earlier draft listed twenty points it did not decide, and a few more it did 
 - Sources are taken in the order of their eids, so the result does not depend on the order they are handed in. A reused `eid` keeps the event with the earliest `at`.
 - Every event but a `diff` waits for the first `diff` event.
 - Deferred events are released depth first.
-- Numbers are equal by value.
+- Numbers are equal by value, compared exactly.
 - `defined_by` defaults to the actor's id, version included.
 - What makes a definition different is its `description` and `bands`; `defined_by` does not count.
 - `null` reads as absent for all four fields that allow it.
@@ -29,7 +29,7 @@ The earlier draft listed twenty points it did not decide, and a few more it did 
 **The view**
 
 - Every tag has a `head`: the diff version it was given to. The fold fills it in. A tag of another head is stale.
-- One form as text: key order, indentation, escapes, numbers as written. Cases compare views byte for byte.
+- One form as text: key order, indentation, escapes, and one way to write a number (no exponent, no trailing zeros). Cases compare views byte for byte.
 - Annotations: a root comment with an empty `body` and no `kind` holds tags for its location and is not a thread (`thread-field-on-annotation`, `reply-to-annotation`).
 - An `orphaned` thread is open.
 - Superseded reviews: the last review of an author is the current one.
@@ -61,4 +61,4 @@ The earlier draft listed twenty points it did not decide, and a few more it did 
 
 - `full.review.jsonl`: its three agents have a `version`, as `by` must be the actor's id. It is again the first fourteen lines of `rework.review.jsonl`.
 - `graded.review.jsonl`: the grades `g2` and `g3` have an empty `body` and are annotations; their questions moved into the `risk` tag's `reason`.
-- `full.review.json`, `rework.review.json`, `graded.review.json`: every tag has a `head`.
+- `full.review.json`, `rework.review.json`, `graded.review.json`: every tag has a `head`, and the band ends `0.0` and `1.0` are written `0` and `1`.

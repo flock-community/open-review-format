@@ -168,7 +168,7 @@ Snapshots, added by whoever first uses a tag. Its own skill stays the source; no
 ```
 
 - One definition per tag id: same id, same meaning, same scale in a review. The first one applied stays.
-- A definition's meaning is its `description` and its `bands` (each band's `min`, `max` and `meaning`, numbers compared by value). Repeating a definition with the same meaning is reuse, whoever does it and whatever `defined_by` or `x_` fields the repeat carries: it changes nothing. A definition with another meaning for a defined id is refused (`tag-redefined`). When sources that defined a tag differently are folded together, the definition with the earlier `at` stays and the other is reported.
+- A definition's meaning is its `description` and its `bands` (each band's `min`, `max` and `meaning`, numbers compared by value). Repeating a definition with the same meaning is reuse, whoever does it and whatever `defined_by` or `x_` fields the repeat carries: it changes nothing. `bands`, when there, has at least one band: an empty list does not match the schema, so leaving `bands` out is the one way to have none. A definition with another meaning for a defined id is refused (`tag-redefined`). When sources that defined a tag differently are folded together, the definition with the earlier `at` stays and the other is reported.
 - `defined_by` is the id of the actor that defined it; left out, it is the id of the event's actor.
 - `bands` (optional) explain values: listed from low to high, not overlapping, `min` inclusive, `max` exclusive; the last band includes its own `max`. Bands need not cover 0 to 1. The band of a value is the first band that holds it; a value that no band holds has no band, and a reader shows the value alone.
 - A tag without definition is allowed; readers just show the id. Core tags are defined in a review like any other: the definition carries the bands, and the log stays readable on its own.
@@ -196,17 +196,17 @@ An event is `{ "eid", "type", "at", "actor", …payload }`. `eid` is unique per 
 | `applied` | `comment`, `applied_in` | Records the commit where a change was made, on a thread's root or on a reply |
 
 - **Comments are immutable.** Corrections are replies; state changes are `status`, `anchor`, `applied`, `tag`, `untag`.
-- **Append only.** Events are never edited or removed. A copy of an event keeps it as it was written, key order and the spelling of its numbers included.
+- **Append only.** Events are never edited or removed. A copy of an event keeps its keys in their order. How a copy spells a number does not matter: numbers are equal by value, and the view writes them in one form.
 - **Every tag in the view has a `head`.** The tags a `comment` or `review` event carries get one like the tag of a `tag` event.
 
 ### Folding
 
 To build the view, an implementation MUST:
 
-1. **Collect.** Leave out and report every event that is not valid on its own (`invalid-json`, `event-schema`, `by-not-actor`, see [Validation](#events-1)). Take the sources in the order of their eids: two sources are compared event by event, `eid` in byte order, and a source that is the start of another goes first. Go through all events in that order and drop every event that was met before. Two events are the same when they are equal as JSON values: key order and white space don't count, and numbers are equal by value (`0`, `0.0` and `0e0` are one number, `0.5` and `0.50` too). An `eid` on events that are not the same is reused: the event with the earliest `at` is kept, in the place where that `eid` was first met; every other is left out and reported (`eid-reused`); when two share the earliest instant, none is kept.
+1. **Collect.** Leave out and report every event that is not valid on its own (`invalid-json`, `event-schema`, `by-not-actor`, see [Validation](#events-1)). Take the sources in the order of their eids: two sources are compared event by event, `eid` in byte order, and a source that is the start of another goes first. Go through all events in that order and drop every event that was met before. Two events are the same when they are equal as JSON values: key order and white space don't count, and numbers are equal by value (`0`, `0.0` and `0e0` are one number, `0.5` and `0.50` too). Numbers are compared exactly, not as floating-point numbers: two numbers are equal when their [one form](#the-view-as-text) is the same. An `eid` on events that are not the same is reused: the event with the earliest `at` is kept, in the place where that `eid` was first met; every other is left out and reported (`eid-reused`); when two share the earliest instant, none is kept.
 2. **Order** the events by `at`, as a point in time (not as text: offsets may differ, and every digit of a fraction counts). Ties keep the order of step 1.
 3. **Apply** them in that order as in the table above. Each event is applied, deferred or refused.
-   - **Deferred**: an event whose target is not in the view yet waits for it. Every event but a `diff` waits for the first `diff` event; a `tag`, `untag`, `status`, `anchor` or `applied` waits for its comment or review; a `comment` waits for its `reply_to` and its `review_id`. A deferred event is applied right after the event it waited for. Events that waited for the same event keep their order, and what waited for one of them is applied right after it, before the others (depth first). A comment that still misses its second target waits again and keeps its place.
+   - **Deferred**: an event whose target is not in the view yet waits for it. Every event but a `diff` waits for the first `diff` event; a `tag`, `untag`, `status`, `anchor` or `applied` waits for its comment or review; a `comment` waits for its `reply_to` and its `review_id`. A deferred event is applied right after the event it waited for. Events that waited for the same event keep their order, and what waited for one of them is applied right after it, before the others (depth first). A comment that names both waits for both, and is then refused: a reply carries no `review_id`.
    - **Refused**: an event is not applied when the view would then have an error of the [view's rules](#view); it is reported with the code of every error it would cause. Two more are refused: a `status` or `anchor` on a reply (`status-on-reply`, `anchor-on-reply`), and a `define_tag` with another meaning for a defined id (`tag-redefined`). A refused event changes nothing, and the fold goes on.
    - `x_` fields inside a payload go into the view with it, those of an `anchor` onto its comment; `x_` fields on the event itself stay in the log.
 4. **End.** An event that still waits for a comment or review is reported (`target-never-appeared`). A log with no `diff` event has no view yet, and what waits for the diff is not reported: such a log is incomplete, not invalid. Then report the [warnings](#view) of the view.
@@ -223,13 +223,14 @@ A view is written in one form, so two implementations can compare the bytes of t
 
 - UTF-8 without a byte order mark. Two spaces per level, one member or item per line, `"key": value`. An empty object is `{}`, an empty array `[]`. One line feed ends the text.
 - A string escapes `"` and `\` as `\"` and `\\`, and the characters below U+0020 as `\b`, `\f`, `\n`, `\r`, `\t` or else `\u00xx` in lower case. Every other character is written as itself.
-- A number and a time are written as their event wrote them, character for character.
+- A time is written as its event wrote it, character for character.
+- A number is written in one form, made from the text of its literal without any floating-point step: `-` when the number is below zero; the digits before the point without leading zeros, `0` when there are none; then, only when the fraction is not zero, `.` and the digits of the fraction without trailing zeros. There is no exponent: an exponent in the literal moves the point by that many places first. Zero is `0`, without a sign. So `2.50` is `2.5`, `1.0` is `1`, `1e2` is `100`, `1E-1` is `0.1`, `0.10e1` is `1` and `-0.0` is `0`.
 - Top level: `format`, `version`, `diff`, `definitions`, `reviews`, `tags`, `comments`. `definitions`, `reviews` and `tags` are left out when empty; `comments` is always there.
 - `diff`, a definition and a tag keep the keys of their event in its order; a `defined_by` or `head` that the fold fills in comes last.
 - A review is `id`, `author`, the other keys of its payload in their order, `submitted_at`. A comment is `id`, `author`, `timestamp`, the other keys of its payload in their order. `author` is the event's `actor` as written.
 - Definitions, reviews and comments are listed in the order they were applied, tags in the order they were added.
 - A later event changes an item in place: a key that is there keeps its place and takes the new value, a new key goes to the end. `tag` adds a `tags` list to an item that has none; `untag` takes the tag out and leaves the item its list, also when it is empty. `status` sets `status`, then `status_reason`. `anchor` removes the six location fields, then sets the keys of the anchor in their order. `applied` sets `applied_in`.
-- Two folds of the same events give the same bytes. Where a copy did not keep an event as it was written (other key order, a number spelled differently), their views are still equal as JSON values.
+- Two folds of the same events give the same bytes. Where a copy did not keep the key order of an event, their views are still equal as JSON values.
 
 ### Writing
 
@@ -266,7 +267,7 @@ Errors:
 
 | Code | Rule | Reported once per |
 |---|---|---|
-| `view-schema` | Is not JSON, or does not match the view schema (including unknown non-`x_` fields) | view |
+| `view-schema` | Is not JSON as a log line must be (see [Events](#events-1)), or does not match the view schema (including unknown non-`x_` fields) | view |
 | `duplicate-review-id` | Duplicate review id | review after the first with that id |
 | `duplicate-comment-id` | Duplicate comment id | comment after the first with that id |
 | `reply-to-missing` | `reply_to` points to nothing | comment |
@@ -322,7 +323,7 @@ The **anchored lines** are `line` alone, or the lines from `start_line` to `line
 
 ### Events
 
-- A line of a log file that is not JSON is `invalid-json`. So is a line with a `\u` escape that is half of a surrogate pair: its text cannot be written as UTF-8. A JSON line that is not an object, or an event that does not match the event schema, is `event-schema`. Each is reported once per line.
+- A line of a log file that is not JSON is `invalid-json`. So is a line with a `\u` escape that is half of a surrogate pair, whose text cannot be written as UTF-8, and a line with a number whose exponent is above 308 or below -308, so that a short line cannot ask for a long view. A JSON line that is not an object, or an event that does not match the event schema, is `event-schema`. Each is reported once per line.
 - Where an object has a key twice, the last value counts, in the place of the first: what most parsers do. This holds for a view too.
 - `by-not-actor`: a tag in a `tag`, `comment` or `review` event whose `by` is not the id of the event's actor, reported once per tag; an `untag` whose `by` is not the actor's `name`, alone or with a version, once per event.
 - These three keep an event out of the fold. Folding further reports `eid-reused`, once per event left out, and `tag-redefined`, `status-on-reply`, `anchor-on-reply`, `target-never-appeared` and the view's errors, each for the event that was not applied, see [Folding](#folding).

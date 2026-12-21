@@ -19,13 +19,13 @@
         "defined_by": "coding-agent@0.3",
         "bands": [
           {
-            "min": 0.0,
+            "min": 0,
             "max": 0.5,
             "meaning": "Routine change, skim"
           },
           {
             "min": 0.5,
-            "max": 1.0,
+            "max": 1,
             "meaning": "A decision the story did not cover"
           }
         ]
@@ -36,7 +36,7 @@
         "defined_by": "security-review@1.2",
         "bands": [
           {
-            "min": 0.0,
+            "min": 0,
             "max": 0.3,
             "meaning": "No reachable untrusted input"
           },
@@ -47,7 +47,7 @@
           },
           {
             "min": 0.7,
-            "max": 1.0,
+            "max": 1,
             "meaning": "Exploitable without login"
           }
         ]

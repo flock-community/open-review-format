@@ -20,7 +20,7 @@
         "defined_by": "risk-agent@1.0",
         "bands": [
           {
-            "min": 0.0,
+            "min": 0,
             "max": 0.3,
             "meaning": "Skim"
           },
@@ -31,7 +31,7 @@
           },
           {
             "min": 0.6,
-            "max": 1.0,
+            "max": 1,
             "meaning": "Read carefully"
           }
         ]
