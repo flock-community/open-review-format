@@ -1,0 +1,6 @@
+{
+  "case": "fold",
+  "about": "The view writes each number as its event wrote it: `0`, `0.50`, `5e-1`, `1.0`, `0.70`. Numbers are equal by value, so the second `e3`, with `0.7` and `3.0`, is the same event and is dropped.",
+  "expect": [],
+  "view": true
+}

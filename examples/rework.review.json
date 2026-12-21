@@ -118,7 +118,8 @@
       "id": "attention",
       "by": "triage-agent@1.0",
       "value": 0.6,
-      "reason": "Changes a public pricing signature"
+      "reason": "Changes a public pricing signature",
+      "head": "d4e5f6a"
     }
   ],
   "comments": [
@@ -138,13 +139,15 @@
       "tags": [
         {
           "id": "assumption",
-          "by": "coding-agent@0.3"
+          "by": "coding-agent@0.3",
+          "head": "d4e5f6a"
         },
         {
           "id": "attention",
           "by": "coding-agent@0.3",
           "value": 0.8,
-          "reason": "Currency not in story"
+          "reason": "Currency not in story",
+          "head": "d4e5f6a"
         }
       ],
       "path": "src/main/kotlin/PriceService.kt",
@@ -177,12 +180,14 @@
           "factors": {
             "exploitability": 0.4,
             "impact": 0.7
-          }
+          },
+          "head": "d4e5f6a"
         },
         {
           "id": "noise",
           "by": "sjors",
-          "value": 0.1
+          "value": 0.1,
+          "head": "d4e5f6a"
         }
       ],
       "path": "src/main/kotlin/PriceService.kt",
@@ -261,7 +266,8 @@
           "id": "attention",
           "by": "coding-agent@0.3",
           "value": 0.4,
-          "reason": "Extra query on a hot path"
+          "reason": "Extra query on a hot path",
+          "head": "e7f8a9b"
         }
       ],
       "status_reason": "Lookup is cached"
