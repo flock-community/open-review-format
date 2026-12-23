@@ -324,6 +324,7 @@ The **anchored lines** are `line` alone, or the lines from `start_line` to `line
 ### Events
 
 - A line of a log file that is not JSON is `invalid-json`. So is a line with
+  - a byte that is not UTF-8: a reader neither replaces it nor refuses the other lines for it;
   - a `\u` escape that is half of a surrogate pair, whose text cannot be written as UTF-8;
   - a number whose exponent is above 308 or below -308, so that a short line cannot ask for a long view;
   - objects and arrays nested more than 64 levels deep, where the line's own object is level 1, so that every implementation reads the same lines. A view may be nested 67 levels deep: a fold puts what an event holds at most three levels deeper (a tag on a comment).
