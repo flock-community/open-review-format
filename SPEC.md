@@ -207,7 +207,7 @@ To build the view, an implementation MUST:
 2. **Order** the events by `at`, as a point in time (not as text: offsets may differ, and every digit of a fraction counts). Ties keep the order of step 1.
 3. **Apply** them in that order as in the table above. Each event is applied, deferred or refused.
    - **Deferred**: an event whose target is not in the view yet waits for it. Every event but a `diff` waits for the first `diff` event; a `tag`, `untag`, `status`, `anchor` or `applied` waits for its comment or review; a `comment` waits for its `reply_to` and its `review_id`. A deferred event is applied right after the event it waited for. Events that waited for the same event keep their order, and what waited for one of them is applied right after it, before the others (depth first). A comment that names both waits for both, and is then refused: a reply carries no `review_id`.
-   - **Refused**: an event is not applied when the view would then have an error of the [view's rules](#view); it is reported with the code of every error it would cause. Two more are refused: a `status` or `anchor` on a reply (`status-on-reply`, `anchor-on-reply`), and a `define_tag` with another meaning for a defined id (`tag-redefined`). A refused event changes nothing, and the fold goes on.
+   - **Refused**: an event is not applied when the view would then have an error of the [view's rules](#view); it is reported with the code of every error it would cause. Two more are refused: a `status` or `anchor` on a reply (`status-on-reply`, `anchor-on-reply`), and a `define_tag` with another meaning for a defined id (`tag-redefined`). These two are judged first and reported alone: such an event would change nothing in the view, so it causes no view error. A refused event changes nothing, and the fold goes on.
    - `x_` fields inside a payload go into the view with it, those of an `anchor` onto its comment; `x_` fields on the event itself stay in the log.
 4. **End.** An event that still waits for a comment or review is reported (`target-never-appeared`). A log with no `diff` event has no view yet, and what waits for the diff is not reported: such a log is incomplete, not invalid. Then report the [warnings](#view) of the view.
 
@@ -250,7 +250,7 @@ Warnings never refuse. A log that holds events no fold applies can still be appe
 
 The format doesn't prescribe one. Two expected options:
 
-- **A file:** one event per line, `*.review.jsonl`, with the view as `*.review.json`. Lines that are empty or hold only spaces and tabs are skipped. Writers append whole lines and MUST NOT interleave (e.g. use a lock).
+- **A file:** one event per line, `*.review.jsonl`, with the view as `*.review.json`. A line ends at a line feed. Lines that are empty or hold only spaces, tabs and carriage returns are skipped. Writers append whole lines and MUST NOT interleave (e.g. use a lock).
 - **A message bus:** each event is one message, one stream or topic per review. `eid` makes redelivery harmless.
 
 Merging sources (fragments from parallel agents, copies from several machines) is just folding them together. A fragment starts with a copy of the `diff` event it is about; the fold drops the copy.
@@ -281,7 +281,7 @@ Errors:
 | `tag-defined-twice` | A tag id defined twice | definition after the first with that id |
 | `band-min-not-below-max` | A band with `min` ≥ `max` | band |
 | `bands-unsorted` | A band whose `min` is below the `min` of the band before it | band |
-| `bands-overlap` | Bands that overlap: taken by `min`, a band that starts before the one before it ends | band |
+| `bands-overlap` | Bands that overlap: taken by `min` (bands with an equal `min` in the order of the list), a band that starts before the one before it ends | band |
 | `tag-applied-twice` | The same tag id applied twice by the same `by` on one item | tag after the first |
 
 Warnings:

@@ -1,0 +1,11 @@
+{
+  "case": "fold",
+  "about": "The same for a first value that is nested too deep.",
+  "expect": [
+    {
+      "code": "invalid-json",
+      "severity": "error"
+    }
+  ],
+  "view": true
+}

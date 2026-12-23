@@ -13,11 +13,11 @@ The earlier draft listed twenty points it did not decide, and a few more it did 
 - New event `untag`: removes a tag by `id` and `by`.
 - `selected_text` needs a `line`.
 - A time has no second 60, the leap second: libraries differ on where it is allowed and how it is ordered.
-- A JSON line that is not an object is `event-schema`; blank lines are skipped. A byte that is not UTF-8, half of a surrogate pair, a number with an exponent beyond 308, or nesting deeper than 64 levels makes a line `invalid-json`; a view may be nested 67 levels deep.
+- A JSON line that is not an object is `event-schema`; blank lines are skipped, that of a Windows line end too. A byte that is not UTF-8, half of a surrogate pair, a number with an exponent beyond 308, or nesting deeper than 64 levels makes a line `invalid-json`; a view may be nested 67 levels deep.
 
 **Folding**
 
-- The fold is total. An event that would give the view an error is not applied and is reported; the view is that of the other events and has no errors. A `define_tag` with another meaning for a defined id is such an event (`tag-redefined`), in a fold as for a writer.
+- The fold is total. An event that would give the view an error is not applied and is reported; the view is that of the other events and has no errors. A `define_tag` with another meaning for a defined id is such an event (`tag-redefined`), in a fold as for a writer, and it is reported as that alone.
 - Sources are taken in the order of their eids, so the result does not depend on the order they are handed in. A reused `eid` keeps the event with the earliest `at`.
 - Every event but a `diff` waits for the first `diff` event.
 - Deferred events are released depth first.
