@@ -181,7 +181,7 @@ Snapshots, added by whoever first uses a tag. Its own skill stays the source; no
 
 ## Events
 
-An event is `{ "eid", "type", "at", "actor", …payload }`. `eid` is unique per review (`<actor>-<random>` works), `at` is ISO 8601 in its RFC 3339 form (date, time and offset: `2026-12-18T10:05:40+01:00`), `actor` is an [author](#author). The view keeps time strings exactly as written.
+An event is `{ "eid", "type", "at", "actor", …payload }`. `eid` is unique per review (`<actor>-<random>` works), `at` is ISO 8601 in its RFC 3339 form (date, time and offset: `2026-12-18T10:05:40+01:00`) and has no second 60: in a leap second a writer writes 59. `actor` is an [author](#author). The view keeps time strings exactly as written.
 
 | `type` | Payload | Effect in the view |
 |---|---|---|

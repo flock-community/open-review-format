@@ -12,6 +12,7 @@ The earlier draft listed twenty points it did not decide, and a few more it did 
 - An actor's `name` and `version` have no white space and no `@`.
 - New event `untag`: removes a tag by `id` and `by`.
 - `selected_text` needs a `line`.
+- A time has no second 60, the leap second: libraries differ on where it is allowed and how it is ordered.
 - A JSON line that is not an object is `event-schema`; blank lines are skipped. Half of a surrogate pair, a number with an exponent beyond 308, or nesting deeper than 64 levels makes a line `invalid-json`; a view may be nested 67 levels deep.
 
 **Folding**
