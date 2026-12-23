@@ -323,10 +323,14 @@ The **anchored lines** are `line` alone, or the lines from `start_line` to `line
 
 ### Events
 
-- A line of a log file that is not JSON is `invalid-json`. So is a line with a `\u` escape that is half of a surrogate pair, whose text cannot be written as UTF-8, and a line with a number whose exponent is above 308 or below -308, so that a short line cannot ask for a long view. A JSON line that is not an object, or an event that does not match the event schema, is `event-schema`. Each is reported once per line.
+- A line of a log file that is not JSON is `invalid-json`. So is a line with
+  - a `\u` escape that is half of a surrogate pair, whose text cannot be written as UTF-8;
+  - a number whose exponent is above 308 or below -308, so that a short line cannot ask for a long view;
+  - objects and arrays nested more than 64 levels deep, where the line's own object is level 1, so that every implementation reads the same lines. A view may be nested 67 levels deep: a fold puts what an event holds at most three levels deeper (a tag on a comment).
+- A JSON line that is not an object, or an event that does not match the event schema, is `event-schema`. It and `invalid-json` are reported once per line.
 - Where an object has a key twice, the last value counts, in the place of the first: what most parsers do. This holds for a view too.
 - `by-not-actor`: a tag in a `tag`, `comment` or `review` event whose `by` is not the id of the event's actor, reported once per tag; an `untag` whose `by` is not the actor's `name`, alone or with a version, once per event.
-- These three keep an event out of the fold. Folding further reports `eid-reused`, once per event left out, and `tag-redefined`, `status-on-reply`, `anchor-on-reply`, `target-never-appeared` and the view's errors, each for the event that was not applied, see [Folding](#folding).
+- `invalid-json`, `event-schema` and `by-not-actor` keep an event out of the fold. Folding further reports `eid-reused`, once per event left out, and `tag-redefined`, `status-on-reply`, `anchor-on-reply`, `target-never-appeared` and the view's errors, each for the event that was not applied, see [Folding](#folding).
 - A writer reports the same codes, and `target-missing` and `close-not-allowed`, see [Writing](#writing).
 - A source with no `diff` event yet is incomplete, not invalid.
 
